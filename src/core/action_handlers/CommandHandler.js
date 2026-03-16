@@ -55,6 +55,7 @@ class CommandHandler {
 
             // 2. 處理正常的執行回報 (String Observation)
             if (typeof result === 'string') {
+                console.warn('1無論成功或失敗，都將完整觀察結果送給大腦分析');
                 const failedSteps = result
                     .split('\n\n----------------\n\n')
                     .filter(block => block.includes('[Step') && block.includes(' Failed]'));
@@ -73,7 +74,7 @@ class CommandHandler {
                         { parse_mode: 'Markdown' }
                     );
                 }
-
+                console.warn('無論成功或失敗，都將完整觀察結果送給大腦分析');
                 // 無論成功或失敗，都將完整觀察結果送給大腦分析（讓 AI 知道發生什麼事並作出回應）
                 if (ctx.sendTyping) await ctx.sendTyping();
                 const feedbackPrompt = `[System Observation]\n${result}\n\nPlease reply to user naturally using [GOLEM_REPLY].`;

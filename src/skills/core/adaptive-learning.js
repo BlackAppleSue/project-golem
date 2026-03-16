@@ -8,11 +8,7 @@ async function run(ctx) {
     const learningsPath = path.join(userDataDir, 'learnings.json');
 
     try {
-        // ✨ [Fix] 支援多樣化的 Action 欄位，避免與框架技能名 "adaptive_learning" 衝突
-        const action = args.task || args.cmd || 
-                       (args.action !== 'adaptive_learning' ? args.action : null) || 
-                       (args.parameters && (args.parameters.task || args.parameters.action)) || 
-                       'list';
+        const action = args.action || 'list';
 
         // Ensure file exists
         if (!fs.existsSync(learningsPath)) {
@@ -22,15 +18,14 @@ async function run(ctx) {
         const learnings = JSON.parse(fs.readFileSync(learningsPath, 'utf8'));
 
         if (action === 'record') {
-            const content = args.content || (args.parameters && args.parameters.content);
-            if (!content) return "❌ 缺少 content 參數。";
+            if (!args.content) return "❌ 缺少 content 參數。";
 
             const newLearning = {
                 id: Date.now().toString(36),
                 timestamp: new Date().toISOString(),
-                category: args.category || (args.parameters && args.parameters.category) || 'general',
-                content: content,
-                tags: args.tags || (args.parameters && args.parameters.tags) || []
+                category: args.category || 'general',
+                content: args.content,
+                tags: args.tags || []
             };
 
             learnings.push(newLearning);
@@ -40,7 +35,7 @@ async function run(ctx) {
         }
 
         if (action === 'search') {
-            const query = (args.query || (args.parameters && args.parameters.query) || "").toLowerCase();
+            const query = (args.query || "").toLowerCase();
             if (!query) return "❌ 缺少 query 參數。";
 
             const results = learnings.filter(l =>

@@ -1,0 +1,27 @@
+{
+  "hasGolems": true,
+  "liveCount": 0,
+  "configuredCount": 1,
+  "isSystemConfigured": false,
+  "runtime": {
+    "node": "v24.11.1",
+    "npm": "v11.6.2",
+    "platform": "win32",
+    "arch": "x64",
+    "uptime": 195,
+    "osName": "Windows_NT 10.0.26200"
+  },
+  "health": {
+    "node": false,
+    "env": true,
+    "keys": false,
+    "deps": true,
+    "core": true,
+    "dashboard": true
+  },
+  "system": {
+    "totalMem": "32159 MB",
+    "freeMem": "11161 MB",
+    "diskAvail": "N/A"
+  }
+}

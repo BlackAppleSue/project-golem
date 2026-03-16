@@ -146,9 +146,9 @@ class DashboardPlugin {
         process.stdout.write("============================================\n\n");
     }
 
-    setContext(golemId, brain, memory, autonomy) {
+    setContext(golemId, brain, memory) {
         if (this.webServer) {
-            this.webServer.setContext(golemId, brain, memory, autonomy);
+            this.webServer.setContext(golemId, brain, memory);
         }
     }
 }

@@ -69,6 +69,7 @@ class PageInteractor {
             );
 
             if (finalResponse.status === 'TIMEOUT') throw new Error("等待回應超時");
+            if (finalResponse.status === 'PLATFORM_ERROR') throw new Error(`Gemini 平台暫時故障: ${finalResponse.text}`);
 
             // 💡 效能優化：判斷這回合有沒有使用 /@ 擴充功能指令
             const hasExtensionCommand = /\/@(Gmail|Google Calendar|Google Keep|Google Tasks|Google 文件|Google 雲端硬碟|Workspace|YouTube Music|YouTube|Google Maps|Google 航班|Google 飯店|Spotify|Google Home|SynthID)/i.test(payload);
@@ -190,8 +191,9 @@ class PageInteractor {
             if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
                 el.value = t;
             } else {
-                // 針對 contenteditable 使用更強大的模擬植入
-                el.innerText = t;
+                // 對於 contenteditable 元素，使用原生的 execCommand 取代 innerText (因為 Prosemirror 會阻擋直接修改 DOM)
+                document.execCommand('selectAll', false, null);
+                document.execCommand('insertText', false, t);
             }
 
             // ⚡ 強制觸發事件，讓 React/Angular/ProseMirror 知道內容變了
@@ -199,13 +201,48 @@ class PageInteractor {
             events.forEach(name => {
                 el.dispatchEvent(new Event(name, { bubbles: true, cancelable: true }));
             });
-
-            // 嘗試使用 execCommand 作為補充 (有些編輯器只認這個)
-            if (el.innerText !== t && el.value !== t) {
-                document.execCommand('selectAll', false, null);
-                document.execCommand('insertText', false, t);
-            }
         }, targetSelector, textToPaste);
+
+        // 🔍 [植入驗證] 確保文字真的有進去
+        let verifyContent = await this.page.evaluate((s) => {
+            const el = document.querySelector(s);
+            if (!el) return "";
+            return el.innerText || el.value || "";
+        }, targetSelector);
+
+        // 判斷是否植入失敗 (若原文字很長，但畫面只抓到不到 10 個字元)
+        const expectedMinLength = Math.min(10, textToPaste.trim().length);
+
+        if (verifyContent.trim().length < expectedMinLength && textToPaste.trim().length > 0) {
+            console.warn(`⚠️ [PageInteractor] 快速植入失敗！(取得長度: ${verifyContent.length}) 嘗試使用純鍵盤慢速輸入...`);
+            
+            // 重置焦點與清空
+            await this.page.evaluate((s) => {
+                const el = document.querySelector(s);
+                if (el) { 
+                    el.focus(); 
+                    document.execCommand('selectAll', false, null); 
+                    document.execCommand('delete', false, null); 
+                }
+            }, targetSelector);
+            
+            // 讓 puppeteer 親自敲鍵盤
+            await this.page.focus(targetSelector);
+            await this.page.keyboard.type(textToPaste, { delay: 0 }); // delay 0 非常快且原生
+            
+            // 重新驗證
+            verifyContent = await this.page.evaluate((s) => {
+                const el = document.querySelector(s);
+                return el ? (el.innerText || el.value || "") : "";
+            }, targetSelector);
+        }
+
+        if (verifyContent.trim().length < expectedMinLength && textToPaste.trim().length > 0) {
+            console.error(`❌ [PageInteractor] 注入驗證最終失敗 (取得長度: ${verifyContent.length})，操作中止以防止傻等。`);
+            throw new Error("INJECTION_FAILED: 文字未能正確填寫至 Gemini 輸入框");
+        } else {
+            console.log(`✅ [PageInteractor] 植入驗證成功 (長度: ${verifyContent.length})。`);
+        }
     }
 
     async _clickSend(sendSelector) {

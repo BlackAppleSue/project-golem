@@ -3,16 +3,10 @@ npm-debug.log
 .git
 .gitignore
 .env
-.env.*
 logs
 golem_memory
 coverage
-test
-*.md
-!README.md
+tests
 web-dashboard/node_modules
-web-dashboard/.next
 web-dashboard/out
 .DS_Store
-oracle-deploy.sh
-ORACLE-DEPLOY.md

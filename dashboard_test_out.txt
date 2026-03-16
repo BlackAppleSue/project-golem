@@ -1,0 +1,12 @@
+📺 [Dashboard] Terminal TUI mode disabled. Using raw console mode.
+📡 [WebServer] Initial port: 3000, Dev Mode: true
+🚧 [WebServer] Dev Mode detected + Port 3000: Automatically shifting backend to 3001.
+📡 [WebServer] Final bound port: 3001
+🚧 [WebServer] Dashboard Dev Mode active — skipping static file serving.
+✅ Golem Web Dashboard 已啟動 → http://localhost:3000
+🏗️ [SkillArchitect] 技能架構師已就緒 (Web Mode)
+🔗 [WebServer] Golem factory injected — dynamic Golem creation enabled.
+🔗 [System] golemFactory injected into WebServer.
+✅ Project Golem Management Dashboard is Online. (Ready to start instances)
+🔄 [WebServer] Scanning for persona.json to auto-start Golem...
+⏸️ [WebServer] Golem skipped auto-start (Missing persona.json).

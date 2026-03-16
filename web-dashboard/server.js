@@ -92,7 +92,6 @@ class WebServer {
         this.golemFactory = null; // Injected from index.js for dynamic Golem creation
 
         this.init();
-        this.isBooting = true;
         this.logBuffer = []; // Store last 200 logs
         this.chatHistory = new Map(); // Store chat history per golem
     }
@@ -137,19 +136,16 @@ class WebServer {
                     }
                 } catch (e) {
                     console.error(`❌ [WebServer] Failed to auto-start Golem:`, e);
-                } finally {
-                    this.isBooting = false;
                 }
             } else {
                 console.log(`⏸️ [WebServer] Golem skipped auto-start (Missing persona.json).`);
-                this.isBooting = false;
             }
-        }, 500);
+        }, 2000);
     }
 
-    setContext(golemId, brain, memory, autonomy) {
-        this.contexts.set(golemId, { brain, memory, autonomy });
-        console.log(`🔗 [WebServer] Context linked: Brain, Memory & Autonomy for Golem [${golemId}]`);
+    setContext(golemId, brain, memory) {
+        this.contexts.set(golemId, { brain, memory });
+        console.log(`🔗 [WebServer] Context linked: Brain & Memory for Golem [${golemId}]`);
     }
 
     init() {
@@ -168,7 +164,7 @@ class WebServer {
             }));
         } else {
             console.log('🚧 [WebServer] Dashboard Dev Mode active — skipping static file serving.');
-
+            
             // In Dev Mode, show a helpful message if user hits the backend port directly
             this.app.get('/', (req, res) => {
                 res.status(200).send(`
@@ -267,7 +263,7 @@ class WebServer {
                     return res.status(503).json({ error: 'Dashboard message handler not ready' });
                 }
 
-                // 建立了 UniversalContext 替代品
+                // 建立 UniversalContext 替代品
                 const mockContext = {
                     platform: 'web',
                     isAdmin: true,
@@ -286,7 +282,7 @@ class WebServer {
                         }
 
                         this.broadcastLog({
-                            time: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
+                            time: new Date().toLocaleTimeString(),
                             msg: `[${golemId}] ${text}`,
                             type: payloadType,
                             raw: text,
@@ -351,22 +347,12 @@ class WebServer {
                     senderName: 'User',
                     replyToName: '',
                     chatId: 'web-dashboard',
-                    reply: async (text, options) => {
-                        let payloadType = 'agent';
-                        let actionData = null;
-
-                        if (options && options.reply_markup && options.reply_markup.inline_keyboard) {
-                            payloadType = 'approval';
-                            actionData = options.reply_markup.inline_keyboard[0];
-                        }
-
+                    reply: async (text) => {
                         this.broadcastLog({
-                            time: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
+                            time: new Date().toLocaleTimeString(),
                             msg: `[${golemId}] ${text}`,
-                            type: payloadType,
-                            raw: text,
-                            actionData,
-                            golemId
+                            type: 'agent',
+                            raw: text
                         });
                     },
                     answerCallbackQuery: async () => { },
@@ -812,7 +798,7 @@ class WebServer {
                 if (MANDATORY_SKILLS.includes(safeId) || enabledSkills.has(safeId)) {
                     const SkillIndexManager = require('../src/managers/SkillIndexManager');
                     const { MEMORY_BASE_DIR } = require('../src/config');
-
+                    
                     const idx = new SkillIndexManager(MEMORY_BASE_DIR);
                     idx.addSkill(safeId).catch(e => console.error(`[SkillIndex] Update-Add Error for ${safeId}:`, e.message));
                 }
@@ -820,47 +806,6 @@ class WebServer {
                 return res.json({ success: true, id: safeId });
             } catch (e) {
                 console.error('Failed to update skill:', e);
-                return res.status(500).json({ error: e.message });
-            }
-        });
-
-        // 🗑️ 刪除技能 API
-        this.app.post('/api/skills/delete', async (req, res) => {
-            try {
-                const { id } = req.body;
-                if (!id) return res.status(400).json({ error: 'Missing skill ID' });
-
-                const safeId = id.replace(/[^a-z0-9_-]/gi, '_').toLowerCase();
-
-                // 1. 安全檢查：禁止刪除強制性技能
-                if (MANDATORY_SKILLS.includes(safeId)) {
-                    return res.status(403).json({ error: `Cannot delete mandatory skill '${safeId}'` });
-                }
-
-                const libPath = path.join(process.cwd(), 'src', 'skills', 'lib');
-                const filePath = path.join(libPath, `${safeId}.md`);
-
-                if (!fs.existsSync(filePath)) {
-                    return res.status(404).json({ error: `Skill '${safeId}' not found` });
-                }
-
-                // 2. 執行檔案刪除
-                fs.unlinkSync(filePath);
-                console.log(`🗑️ [WebServer] Custom skill deleted: ${safeId}.md`);
-
-                // 3. 從 SQLite 索引移除
-                const SkillIndexManager = require('../src/managers/SkillIndexManager');
-                const { MEMORY_BASE_DIR } = require('../src/config');
-                const idx = new SkillIndexManager(MEMORY_BASE_DIR);
-                await idx.removeSkill(safeId).catch(e => console.error(`[SkillIndex] Delete-Remove Error for ${safeId}:`, e.message));
-
-                // 4. 清除技能快取 (ProtocolFormatter)
-                const ProtocolFormatter = require('../src/services/ProtocolFormatter');
-                ProtocolFormatter._lastScanTime = 0;
-
-                return res.json({ success: true, id: safeId });
-            } catch (e) {
-                console.error('Failed to delete skill:', e);
                 return res.status(500).json({ error: e.message });
             }
         });
@@ -897,8 +842,8 @@ class WebServer {
                             const tgBot = context.brain.tgBot;
                             if (tgBot) {
                                 const enabledSkills = resolveEnabledSkills(process.env.OPTIONAL_SKILLS || '', []);
-                                const enabledOptional = OPTIONAL_SKILL_LIST.filter(s => enabledSkills.has(s));
-                                const disabledOptional = OPTIONAL_SKILL_LIST.filter(s => !enabledSkills.has(s));
+                                const enabledOptional = OPT_LIST.filter(s => enabledSkills.has(s));
+                                const disabledOptional = OPT_LIST.filter(s => !enabledSkills.has(s));
 
                                 const mandatoryList = MANDATORY_SKILLS.map(s => `• ${s}`).join('\n');
                                 const optionalList = enabledOptional.length > 0 ? enabledOptional.map(s => `• ${s}`).join('\n') : '（無）';
@@ -1000,7 +945,7 @@ class WebServer {
             try {
                 const { search, category, page = 1, limit = 20 } = req.query;
                 const personasDir = path.resolve(process.cwd(), 'data', 'marketplace', 'personas');
-
+                
                 if (!fs.existsSync(personasDir)) {
                     return res.json({ personas: [], total: 0 });
                 }
@@ -1024,8 +969,8 @@ class WebServer {
 
                 if (search) {
                     const term = search.toLowerCase();
-                    allPersonas = allPersonas.filter(p =>
-                        (p.name && p.name.toLowerCase().includes(term)) ||
+                    allPersonas = allPersonas.filter(p => 
+                        (p.name && p.name.toLowerCase().includes(term)) || 
                         (p.name_zh && p.name_zh.toLowerCase().includes(term)) ||
                         (p.description && p.description.toLowerCase().includes(term)) ||
                         (p.description_zh && p.description_zh.toLowerCase().includes(term)) ||
@@ -1050,26 +995,23 @@ class WebServer {
             try {
                 const EnvManager = require('../src/utils/EnvManager');
                 const envVars = EnvManager.readEnv();
-
+                
                 let golemsData = [];
-                const hasToken = envVars.TELEGRAM_TOKEN || envVars.DISCORD_TOKEN;
+                
+                const id = 'golem_A';
+                const context = this.contexts.get(id);
+                let status = 'not_started';
 
-                if (hasToken) {
-                    const id = 'golem_A';
-                    const context = this.contexts.get(id);
-                    let status = 'not_started';
-
-                    if (context && context.brain) {
-                        status = context.brain.status || 'running';
-                    } else {
-                        const projectRoot = path.resolve(__dirname, '..');
-                        const personaPath = envVars.USER_DATA_DIR
-                            ? path.resolve(envVars.USER_DATA_DIR, 'persona.json')
-                            : path.resolve(projectRoot, 'golem_memory', 'persona.json');
-                        status = fs.existsSync(personaPath) ? 'running' : 'pending_setup';
-                    }
-                    golemsData.push({ id, status });
+                if (context && context.brain) {
+                    status = context.brain.status || 'running';
+                } else {
+                    const projectRoot = path.resolve(__dirname, '..');
+                    const personaPath = envVars.USER_DATA_DIR
+                        ? path.resolve(envVars.USER_DATA_DIR, 'persona.json')
+                        : path.resolve(projectRoot, 'golem_memory', 'persona.json');
+                    status = fs.existsSync(personaPath) ? 'running' : 'pending_setup';
                 }
+                golemsData.push({ id, status });
 
                 // 補上其他在記憶體中的實體 (雖然單機模式通常只有 golem_A)
                 this.contexts.forEach((ctx, id) => {
@@ -1091,7 +1033,8 @@ class WebServer {
                 const liveCount = this.contexts.size;
                 const EnvManager = require('../src/utils/EnvManager');
                 const envVars = EnvManager.readEnv();
-                const configuredCount = (envVars.TELEGRAM_TOKEN || envVars.DISCORD_TOKEN) ? 1 : 0;
+                // golem_A is always assumed to be configured now.
+                const configuredCount = 1;
 
                 const isSystemConfigured = envVars.SYSTEM_CONFIGURED === 'true';
 
@@ -1161,7 +1104,6 @@ class WebServer {
                     liveCount,
                     configuredCount,
                     isSystemConfigured,
-                    isBooting: this.isBooting,
                     runtime,
                     health,
                     system
@@ -1178,7 +1120,7 @@ class WebServer {
             try {
                 const EnvManager = require('../src/utils/EnvManager');
                 const envVars = EnvManager.readEnv();
-
+                
                 // Read version from package.json
                 let version = 'v9.0';
                 try {
@@ -1222,13 +1164,6 @@ class WebServer {
 
                     // 觸發熱重載
                     ConfigManager.reloadConfig();
-
-                    // ✨ [v10.10] 通知 AutonomyManager 即時更新檢查排程
-                    for (const ctx of this.contexts.values()) {
-                        if (ctx.autonomy && typeof ctx.autonomy.scheduleNextArchive === 'function') {
-                            ctx.autonomy.scheduleNextArchive();
-                        }
-                    }
 
                     return res.json({ success: true, message: 'Configuration saved and reloaded.' });
                 }
@@ -1292,20 +1227,11 @@ class WebServer {
 
         this.app.post('/api/system/restart', (req, res) => {
             try {
-                console.log("🔄 [System] Restart requested by user. Triggering hard restart...");
-                res.json({ success: true, message: "Restarting system... Full re-initialization in progress." });
-                
-                if (typeof global.gracefulRestart === 'function') {
-                    setTimeout(() => {
-                        global.gracefulRestart().catch(err => {
-                            console.error("❌ [System] Restart error:", err);
-                            process.exit(1);
-                        });
-                    }, 1000);
-                } else {
-                    console.warn("⚠️ [System] global.gracefulRestart not found, falling back to process.exit()");
-                    setTimeout(() => process.exit(0), 1000);
-                }
+                console.log("🔄 [System] Restart requested by user. Terminating process...");
+                res.json({ success: true, message: "Restarting system..." });
+                setTimeout(() => {
+                    process.exit(0);
+                }, 1000);
             } catch (e) {
                 return res.status(500).json({ error: e.message });
             }
@@ -1729,53 +1655,14 @@ class WebServer {
             }
         });
 
-        // 🗑️ 刪除人格 API
-        this.app.post('/api/persona/delete', async (req, res) => {
-            try {
-                const { id } = req.body;
-                if (!id) return res.status(400).json({ success: false, error: 'Missing persona ID' });
-
-                const safeId = id.replace(/[^a-z0-9_-]/gi, '_').toLowerCase();
-
-                // 1. 安全檢查：禁止刪除內建人格
-                const BUILTIN_PERSONAS = ['standard', 'expert', 'analyst', 'coach', 'creative', 'storyteller', 'translator'];
-                if (BUILTIN_PERSONAS.includes(safeId)) {
-                    return res.status(403).json({ success: false, error: `無法刪除內建人格樣板 '${safeId}'` });
-                }
-
-                const personasDir = path.resolve(process.cwd(), 'personas');
-                const filePath = path.join(personasDir, `${safeId}.md`);
-
-                if (!fs.existsSync(filePath)) {
-                    return res.status(404).json({ success: false, error: `樣板檔案 '${safeId}.md' 不存在` });
-                }
-
-                // 2. 執行檔案刪除
-                fs.unlinkSync(filePath);
-                console.log(`🗑️ [WebServer] Persona template deleted: ${safeId}.md`);
-
-                return res.json({ success: true, id: safeId });
-            } catch (e) {
-                console.error('Failed to delete persona:', e);
-                return res.status(500).json({ success: false, error: e.message });
-            }
-        });
-
         this.app.post('/api/system/reload', (req, res) => {
             console.log("🔄 [WebServer] Received reload request. Restarting system...");
-            res.json({ success: true, message: "System is restarting with full re-initialization..." });
+            res.json({ success: true, message: "System is restarting..." });
 
-            if (typeof global.gracefulRestart === 'function') {
-                setTimeout(() => {
-                    global.gracefulRestart().catch(err => {
-                        console.error("❌ [System] Reload error:", err);
-                        process.exit(1);
-                    });
-                }, 1000);
-            } else {
-                console.warn("⚠️ [System] global.gracefulRestart not found, falling back to process.exit()");
-                setTimeout(() => process.exit(0), 1000);
-            }
+            // Inform the user that a manual restart is required
+            setTimeout(() => {
+                console.log("📢 [WebServer] Update applied. Manual restart requested via UI.");
+            }, 500);
         });
 
         this.app.post('/api/system/shutdown', (req, res) => {
@@ -1794,21 +1681,6 @@ class WebServer {
                 console.warn("⚠️ [System] global.fullShutdown not found, falling back to process.exit()");
                 setTimeout(() => process.exit(0), 1000);
             }
-        });
-
-
-        // --- Health Check Endpoint ---
-        this.app.get('/api/health', (req, res) => {
-            const pkg = (() => { try { return require('../package.json'); } catch { return { version: 'unknown' }; } })();
-            res.json({
-                status: 'ok',
-                uptime: process.uptime(),
-                memory: process.memoryUsage(),
-                brain: { connected: !!(this.brain && this.brain.page) },
-                skills: this.brain?.skillManager?.getLoadedSkills?.()?.length || 0,
-                version: pkg.version,
-                timestamp: new Date().toISOString()
-            });
         });
 
         // Socket.io connection handler

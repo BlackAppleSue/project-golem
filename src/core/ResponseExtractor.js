@@ -28,7 +28,7 @@ class ResponseExtractor {
                     let stableCount = 0;
                     let lastCheckText = "";
 
-                    const check = () => {
+                    const check = async () => {
                         const bubbles = document.querySelectorAll(sel);
                         if (bubbles.length === 0) { setTimeout(check, _pollInterval); return; }
 
@@ -38,6 +38,26 @@ class ResponseExtractor {
                             currentLastBubble.closest('.model-response-text') ||
                             currentLastBubble.parentElement ||
                             currentLastBubble;
+
+                        // ✨ [條件 0：平台錯誤攔截] 偵測 Google Gemini 是否顯示紅字錯誤
+                        const platformErrorStatus = await (async () => {
+                            const errorSelectors = ['header-error-bar', '.error-container', '[role="alert"]', '.model-error-message'];
+                            for (const s of errorSelectors) {
+                                const el = document.querySelector(s);
+                                if (el && el.offsetHeight > 0) {
+                                    const txt = (el.innerText || el.textContent || "").trim();
+                                    if (txt.includes('暫時無法') || txt.includes('Something went wrong') || txt.includes('error') || txt.includes('無法回應')) {
+                                        return txt;
+                                    }
+                                }
+                            }
+                            return null;
+                        })();
+
+                        if (platformErrorStatus) {
+                            resolve({ status: 'PLATFORM_ERROR', text: platformErrorStatus });
+                            return;
+                        }
 
                         const rawText = container.innerText || "";
                         const startIndex = rawText.indexOf(sTag);
@@ -70,7 +90,7 @@ class ResponseExtractor {
                             // ✨ [條件 3：Thinking Mode] 還沒看到 BEGIN，可能在深思
                             // 給予最高 30 秒 (60 次檢查) 的容忍度，等它想完
                             if (stableCount > _stableThinking) {
-                                resolve({ status: 'FALLBACK_DIFF', text: rawText });
+                                resolve({ status: 'FALLBACK_DIFF', text: '' }); // ⬅️ 重要：回傳空，讓 Parser 自己去挖 rawText
                                 return;
                             }
                         }

@@ -12,10 +12,7 @@ const cleanEnv = (str, allowSpaces = false) => {
 
 const isPlaceholder = (str) => {
     if (!str) return true;
-    // 檢查常見的佔位符關鍵字與長度
-    const lowered = str.toLowerCase();
-    const hasPlaceholderKeywords = /你的|這裡|your_|token_here/i.test(lowered);
-    return hasPlaceholderKeywords || str.length < 8;
+    return /你的|這裡|YOUR_|TOKEN/i.test(str) || str.length < 10;
 };
 
 const CONFIG = {
@@ -33,18 +30,11 @@ const CONFIG = {
     DONATE_URL: 'https://buymeacoffee.com/arvincreator',
     TZ: cleanEnv(process.env.TZ) || 'Asia/Taipei',
     INTERVENTION_LEVEL: cleanEnv(process.env.GOLEM_INTERVENTION_LEVEL) || 'CONSERVATIVE',
-    // --- AI Backend ---
-    GOLEM_BACKEND: cleanEnv(process.env.GOLEM_BACKEND) || 'gemini',
-    // --- Scheduled Tasks ---
     AWAKE_INTERVAL_MIN: Number(cleanEnv(process.env.GOLEM_AWAKE_INTERVAL_MIN)) || 2, // 預設最小 2 小時
     AWAKE_INTERVAL_MAX: Number(cleanEnv(process.env.GOLEM_AWAKE_INTERVAL_MAX)) || 5,  // 預設最大 5 小時 (2 + 3)
     SLEEP_START: process.env.GOLEM_SLEEP_START !== undefined ? Number(cleanEnv(process.env.GOLEM_SLEEP_START)) : 1, // 預設凌晨 1 點
     SLEEP_END: process.env.GOLEM_SLEEP_END !== undefined ? Number(cleanEnv(process.env.GOLEM_SLEEP_END)) : 7, // 預設早上 7 點
-    USER_INTERESTS: cleanEnv(process.env.USER_INTERESTS || '科技圈熱門話題,全球趣聞', true),
-    ENABLE_LOG_NOTIFICATIONS: (process.env.ENABLE_LOG_NOTIFICATIONS === 'true'),
-    ARCHIVE_CHECK_INTERVAL: Number(cleanEnv(process.env.ARCHIVE_CHECK_INTERVAL)) || 30,
-    ARCHIVE_THRESHOLD_YESTERDAY: Number(cleanEnv(process.env.ARCHIVE_THRESHOLD_YESTERDAY)) || 3,
-    ARCHIVE_THRESHOLD_TODAY: Number(cleanEnv(process.env.ARCHIVE_THRESHOLD_TODAY)) || 1
+    USER_INTERESTS: cleanEnv(process.env.USER_INTERESTS || '科技圈熱門話題,全球趣聞', true)
 };
 
 // 驗證關鍵 Token
@@ -57,17 +47,15 @@ let GOLEMS_CONFIG = [];
 const GOLEM_MODE = "SINGLE";
 
 // 單機模式：只使用 .env 配置
-if (CONFIG.TG_TOKEN || CONFIG.DC_TOKEN) {
-    GOLEMS_CONFIG.push({
-        id: 'golem_A',
-        tgToken: CONFIG.TG_TOKEN,
-        tgAuthMode: CONFIG.TG_AUTH_MODE,
-        chatId: CONFIG.TG_CHAT_ID,
-        adminId: CONFIG.ADMIN_ID,
-        dcToken: CONFIG.DC_TOKEN,
-        dcAdminId: CONFIG.DISCORD_ADMIN_ID
-    });
-}
+GOLEMS_CONFIG.push({
+    id: 'golem_A',
+    tgToken: CONFIG.TG_TOKEN,
+    tgAuthMode: CONFIG.TG_AUTH_MODE,
+    chatId: CONFIG.TG_CHAT_ID,
+    adminId: CONFIG.ADMIN_ID,
+    dcToken: CONFIG.DC_TOKEN,
+    dcAdminId: CONFIG.DISCORD_ADMIN_ID
+});
 
 // 計算路徑前綴 (固定為 single)
 const MODE_DIR = 'single';
@@ -105,31 +93,23 @@ const reloadConfig = () => {
     CONFIG.QMD_PATH = cleanEnv(process.env.GOLEM_QMD_PATH || 'qmd', true);
     CONFIG.TZ = cleanEnv(process.env.TZ) || 'Asia/Taipei';
     CONFIG.INTERVENTION_LEVEL = cleanEnv(process.env.GOLEM_INTERVENTION_LEVEL) || 'CONSERVATIVE';
-    CONFIG.GOLEM_BACKEND = cleanEnv(process.env.GOLEM_BACKEND) || 'gemini';
     CONFIG.AWAKE_INTERVAL_MIN = Number(cleanEnv(process.env.GOLEM_AWAKE_INTERVAL_MIN)) || 2;
     CONFIG.AWAKE_INTERVAL_MAX = Number(cleanEnv(process.env.GOLEM_AWAKE_INTERVAL_MAX)) || 5;
     CONFIG.SLEEP_START = process.env.GOLEM_SLEEP_START !== undefined ? Number(cleanEnv(process.env.GOLEM_SLEEP_START)) : 1;
     CONFIG.SLEEP_END = process.env.GOLEM_SLEEP_END !== undefined ? Number(cleanEnv(process.env.GOLEM_SLEEP_END)) : 7;
     CONFIG.USER_INTERESTS = cleanEnv(process.env.USER_INTERESTS || '科技圈熱門話題,全球趣聞', true);
-    CONFIG.ENABLE_LOG_NOTIFICATIONS = (process.env.ENABLE_LOG_NOTIFICATIONS === 'true');
-    CONFIG.ARCHIVE_CHECK_INTERVAL = Number(cleanEnv(process.env.ARCHIVE_CHECK_INTERVAL)) || 30;
-    CONFIG.ARCHIVE_THRESHOLD_YESTERDAY = Number(cleanEnv(process.env.ARCHIVE_THRESHOLD_YESTERDAY)) || 3;
-    CONFIG.ARCHIVE_THRESHOLD_TODAY = Number(cleanEnv(process.env.ARCHIVE_THRESHOLD_TODAY)) || 1;
 
     // 重新載入 GOLEMS_CONFIG (固定為單機模式)
     GOLEMS_CONFIG.length = 0;
-    const hasToken = CONFIG.TG_TOKEN || CONFIG.DC_TOKEN;
-    if (hasToken) {
-        GOLEMS_CONFIG.push({
-            id: 'golem_A',
-            tgToken: CONFIG.TG_TOKEN,
-            tgAuthMode: CONFIG.TG_AUTH_MODE,
-            chatId: CONFIG.TG_CHAT_ID,
-            adminId: CONFIG.ADMIN_ID,
-            dcToken: CONFIG.DC_TOKEN,
-            dcAdminId: CONFIG.DISCORD_ADMIN_ID
-        });
-    }
+    GOLEMS_CONFIG.push({
+        id: 'golem_A',
+        tgToken: CONFIG.TG_TOKEN,
+        tgAuthMode: CONFIG.TG_AUTH_MODE,
+        chatId: CONFIG.TG_CHAT_ID,
+        adminId: CONFIG.ADMIN_ID,
+        dcToken: CONFIG.DC_TOKEN,
+        dcAdminId: CONFIG.DISCORD_ADMIN_ID
+    });
 
     // ✅ [後端簡化] 模式固定為 SINGLE
     console.log(`🔄 [Config] 設定已熱重載完成 (Active API Keys: ${CONFIG.API_KEYS.length}, Golems: ${GOLEMS_CONFIG.length})`);

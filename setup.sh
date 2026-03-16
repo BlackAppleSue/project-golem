@@ -50,26 +50,16 @@ print_status() {
     echo -e "  .env:          $([ -f "$DOT_ENV_PATH" ] && echo "Found" || echo "Missing")"
     echo -e "  Dashboard:     ${ENABLE_WEB_DASHBOARD:-unknown}"
     echo -e "  Port 3000:     $(lsof -i :3000 &>/dev/null 2>&1 && echo "In Use" || echo "Free")"
-    echo -e "  Port 3001:     $(lsof -i :3001 &>/dev/null 2>&1 && echo "In Use" || echo "Free")"
     echo -e "  Docker:        $([ -x "$(command -v docker)" ] && echo "Yes" || echo "No")"
     echo -e "  Disk:          $DISK_AVAIL available"
     echo ""
 }
 
 # ─── Entry Point ────────────────────────────────────────
-# Detect magic mode early to bypass prompts during check_dependencies
-if [ "${1:-}" = "--magic" ]; then
-    export GOLEM_MAGIC_MODE=true
-fi
-
 # Check basic dependencies first
 check_dependencies
 
 case "${1:-}" in
-    --magic)
-        # GOLEM_MAGIC_MODE already set above
-        run_full_install
-        ;;
     --start)
         shift
         launch_args=""
@@ -100,7 +90,6 @@ case "${1:-}" in
         echo ""
         echo "OPTIONS:"
         echo "  (none)        啟動互動式主選單"
-        echo "  --magic       全自動背景安裝與設定 (無對話框)"
         echo "  --start       直接啟動系統 (跳過選單)"
         echo "  --start --bg  以背景模式啟動系統"
         echo "  --install     執行完整安裝流程"

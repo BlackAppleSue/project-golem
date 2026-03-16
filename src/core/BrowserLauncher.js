@@ -69,6 +69,7 @@ class BrowserLauncher {
         const browser = await puppeteer.connect({
             browserWSEndpoint: wsEndpoint,
             defaultViewport: null,
+            protocolTimeout: 600000,
         });
         console.log(`✅ [System] Connected to Remote Chrome!`);
         return browser;
@@ -89,6 +90,7 @@ class BrowserLauncher {
                 headless: headless === 'true' ? true : (headless === 'new' ? 'new' : false),
                 userDataDir,
                 args: [...BROWSER_ARGS],
+                protocolTimeout: 600000,
             });
         } catch (err) {
             if (retries > 0 && err.message.includes('profile appears to be in use')) {

@@ -12,25 +12,80 @@ class ResponseExtractor {
      * @param {string} selector - 回應氣泡的 CSS Selector
      * @param {string} startTag - 信封開始標籤
      * @param {string} endTag - 信封結束標籤
-     * @param {string} baseline - 發送前的基準文字 (用於排除舊回應)
+     * @param {string|{text: string, count: number}} baseline - 發送前的基準文字 (或含氣泡數量的物件，用於排除舊回應)
+     * @param {Object} [timingOverrides] - 選填的計時與閾值覆寫 (主要供測試使用)
      * @returns {Promise<{status: string, text: string}>}
      */
-    static async waitForResponse(page, selector, startTag, endTag, baseline) {
-        const stableComplete = LIMITS.STABLE_THRESHOLD_COMPLETE;
-        const stableThinking = LIMITS.STABLE_THRESHOLD_THINKING;
-        const pollInterval = TIMINGS.POLL_INTERVAL;
-        const timeout = TIMINGS.TIMEOUT;
+    static async waitForResponse(page, selector, startTag, endTag, baseline, timingOverrides = {}) {
+        const stableComplete = timingOverrides.stableComplete ?? LIMITS.STABLE_THRESHOLD_COMPLETE;
+        const stableIdle = timingOverrides.stableIdle ?? LIMITS.STABLE_THRESHOLD_IDLE;
+        const stableThinking = timingOverrides.stableThinking ?? LIMITS.STABLE_THRESHOLD_THINKING;
+        const pollInterval = timingOverrides.pollInterval ?? TIMINGS.POLL_INTERVAL;
+        const timeout = timingOverrides.timeout ?? TIMINGS.TIMEOUT;
+
+        const oldText = typeof baseline === 'string' ? baseline : ((baseline && baseline.text) || '');
+        const oldCount = (baseline && typeof baseline.count === 'number') ? baseline.count : -1;
 
         return page.evaluate(
-            async (sel, sTag, eTag, oldText, _stableComplete, _stableThinking, _pollInterval, _timeout) => {
+            async (sel, sTag, eTag, _oldText, _oldCount, _stableComplete, _stableIdle, _stableThinking, _pollInterval, _timeout) => {
                 return new Promise((resolve) => {
                     const startTime = Date.now();
                     let stableCount = 0;
                     let lastCheckText = "";
 
+                    const isGenerating = () => {
+                        const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
+                        const hasVisibleStop = buttons.some((b) => {
+                            if (b.offsetHeight <= 0) return false;
+                            const txt = (b.innerText || b.textContent || "").trim();
+                            const aria = (b.getAttribute('aria-label') || "").trim().toLowerCase();
+                            if (['停止', 'Stop', '中斷', 'Stop response', '停止回應'].includes(txt)) {
+                                return true;
+                            }
+                            return aria === 'stop' ||
+                                aria === '停止' ||
+                                aria.includes('stop response') ||
+                                aria.includes('停止回應');
+                        });
+                        if (hasVisibleStop) return true;
+
+                        const streaming = document.querySelector('.generating, .is-generating, [aria-busy="true"]');
+                        return Boolean(streaming);
+                    };
+
+                    const checkPlatformError = () => {
+                        const errorSelectors = ['header-error-bar', '.error-container', '[role="alert"]', '.model-error-message'];
+                        for (const s of errorSelectors) {
+                            const el = document.querySelector(s);
+                            if (el && el.offsetHeight > 0) {
+                                const txt = (el.innerText || el.textContent || "").trim();
+                                if (txt.includes('暫時無法') || txt.includes('Something went wrong') || txt.includes('error') || txt.includes('無法回應')) {
+                                    return txt;
+                                }
+                            }
+                        }
+                        return null;
+                    };
+
                     const check = async () => {
+                        // 總超時時間上限 (必須放在最前面，避免 bubbles.length === 0 時永久卡死)
+                        if (Date.now() - startTime > _timeout) {
+                            resolve({ status: 'TIMEOUT', text: '' });
+                            return;
+                        }
+
+                        // ✨ [條件 0：平台錯誤攔截] 偵測 Google Gemini 是否顯示紅字錯誤
+                        const platformErrorStatus = checkPlatformError();
+                        if (platformErrorStatus) {
+                            resolve({ status: 'PLATFORM_ERROR', text: platformErrorStatus });
+                            return;
+                        }
+
                         const bubbles = document.querySelectorAll(sel);
-                        if (bubbles.length === 0) { setTimeout(check, _pollInterval); return; }
+                        if (bubbles.length === 0) {
+                            setTimeout(check, _pollInterval);
+                            return;
+                        }
 
                         let currentLastBubble = bubbles[bubbles.length - 1];
                         let container = currentLastBubble.closest('model-response') ||
@@ -39,27 +94,7 @@ class ResponseExtractor {
                             currentLastBubble.parentElement ||
                             currentLastBubble;
 
-                        // ✨ [條件 0：平台錯誤攔截] 偵測 Google Gemini 是否顯示紅字錯誤
-                        const platformErrorStatus = await (async () => {
-                            const errorSelectors = ['header-error-bar', '.error-container', '[role="alert"]', '.model-error-message'];
-                            for (const s of errorSelectors) {
-                                const el = document.querySelector(s);
-                                if (el && el.offsetHeight > 0) {
-                                    const txt = (el.innerText || el.textContent || "").trim();
-                                    if (txt.includes('暫時無法') || txt.includes('Something went wrong') || txt.includes('error') || txt.includes('無法回應')) {
-                                        return txt;
-                                    }
-                                }
-                            }
-                            return null;
-                        })();
-
-                        if (platformErrorStatus) {
-                            resolve({ status: 'PLATFORM_ERROR', text: platformErrorStatus });
-                            return;
-                        }
-
-                        const rawText = container.innerText || "";
+                        const rawText = (container.innerText || "").trim();
                         const startIndex = rawText.indexOf(sTag);
                         const endIndex = rawText.indexOf(eTag);
 
@@ -78,35 +113,38 @@ class ResponseExtractor {
                         }
                         lastCheckText = rawText;
 
+                        const generating = isGenerating();
+                        const hasNewBubble = _oldCount >= 0 && bubbles.length > _oldCount;
+                        const hasTextChanged = rawText !== _oldText.trim();
+                        const isSystemEcho = rawText.includes('SYSTEM: Please WRAP') ||
+                            rawText.includes('[SYSTEM: CRITICAL PROTOCOL REMINDER');
+                        const hasNewResponse = Boolean(rawText) && !isSystemEcho && (hasNewBubble || hasTextChanged);
+
                         if (startIndex !== -1) {
                             // ✨ [條件 2：已經開始回答] 看到 BEGIN，但遲遲沒看到 END (AI 忘記寫)
-                            // 只要畫面停頓超過 5 秒 (10 次檢查) 沒動靜，就強制截斷回傳，不等 30 秒！
-                            if (stableCount > _stableComplete) {
+                            // 若頁面已停止生成則加速返回，否則停頓達門檻即強制截斷回傳
+                            if (stableCount >= _stableComplete || (!generating && stableCount >= _stableIdle)) {
                                 const content = rawText.substring(startIndex + sTag.length).trim();
                                 resolve({ status: 'ENVELOPE_TRUNCATED', text: content });
                                 return;
                             }
-                        } else if (rawText !== oldText && !rawText.includes('SYSTEM: Please WRAP')) {
-                            // ✨ [條件 3：Thinking Mode] 還沒看到 BEGIN，可能在深思
-                            // 給予最高 30 秒 (60 次檢查) 的容忍度，等它想完
-                            if (stableCount > _stableThinking) {
-                                resolve({ status: 'FALLBACK_DIFF', text: '' }); // ⬅️ 重要：回傳空，讓 Parser 自己去挖 rawText
+                        } else if (hasNewResponse) {
+                            // ✨ [條件 3：非信封純文字 / Thinking Mode]
+                            // 1) 若 Gemini 已停止生成且文字穩定達 _stableIdle，直接回傳 rawText 讓 Parser 走純文字防呆
+                            // 2) 若仍在生成/思考中，維持 _stableThinking 容忍度後回傳 rawText，避免永久卡死
+                            if ((!generating && stableCount >= _stableIdle) || stableCount >= _stableThinking) {
+                                resolve({ status: 'FALLBACK_DIFF', text: rawText });
                                 return;
                             }
                         }
 
-                        // 總超時時間上限 5 分鐘 (300,000 ms)
-                        if (Date.now() - startTime > _timeout) {
-                            resolve({ status: 'TIMEOUT', text: '' });
-                            return;
-                        }
                         setTimeout(check, _pollInterval);
                     };
                     check();
                 });
             },
-            selector, startTag, endTag, baseline,
-            stableComplete, stableThinking, pollInterval, timeout
+            selector, startTag, endTag, oldText, oldCount,
+            stableComplete, stableIdle, stableThinking, pollInterval, timeout
         );
     }
 
@@ -118,10 +156,11 @@ class ResponseExtractor {
      * @returns {string} 清理後的文字
      */
     static cleanResponse(rawText, startTag, endTag) {
+        if (!rawText) return '';
         return rawText
             .replace(startTag, '')
             .replace(endTag, '')
-            .replace(/\[SYSTEM: Please WRAP.*?\]/, '')
+            .replace(/\[SYSTEM: Please WRAP.*?\]/s, '')
             .trim();
     }
 }

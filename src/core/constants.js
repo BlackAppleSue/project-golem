@@ -17,7 +17,8 @@ const LIMITS = Object.freeze({
     MAX_INTERACT_RETRY: 3,
     MAX_BROWSER_RETRY: 3,
     STABLE_THRESHOLD_COMPLETE: 10,   // 已收到 BEGIN 後，停頓 10 次 (5秒) 強制截斷
-    STABLE_THRESHOLD_THINKING: 60,   // 未收到 BEGIN，Thinking Mode 容忍 60 次 (30秒)
+    STABLE_THRESHOLD_IDLE: 6,        // 未收到 BEGIN 且頁面已停止生成時，停頓 6 次 (3秒) 直接回傳純文字
+    STABLE_THRESHOLD_THINKING: 60,   // 未收到 BEGIN 且仍在生成中，Thinking Mode 容忍 60 次 (30秒)
 });
 
 /** @enum {string} Gemini 相關 URL */

@@ -108,14 +108,14 @@ class PageInteractor {
 
         return this.page.evaluate((s) => {
             const bubbles = document.querySelectorAll(s);
-            if (bubbles.length === 0) return "";
+            if (bubbles.length === 0) return { text: "", count: 0 };
             let target = bubbles[bubbles.length - 1];
             let container = target.closest('model-response') ||
                 target.closest('.markdown') ||
                 target.closest('.model-response-text') ||
                 target.parentElement || target;
-            return container.innerText || "";
-        }, responseSelector).catch(() => "");
+            return { text: container.innerText || "", count: bubbles.length };
+        }, responseSelector).catch(() => ({ text: "", count: 0 }));
     }
 
     /**

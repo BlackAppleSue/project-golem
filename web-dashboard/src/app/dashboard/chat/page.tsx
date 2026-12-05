@@ -141,7 +141,7 @@ export default function DirectChatPage() {
         // if system message, it renders if the previous message has finished typing.
         for (let i = 0; i < index; i++) {
             const prevMsg = messages[i];
-            if (prevMsg.isSystem && !completedTypingMsgs.has(prevMsg.id)) {
+            if (prevMsg.isSystem && !prevMsg.isThinking && !completedTypingMsgs.has(prevMsg.id)) {
                 return false; // A previous system message is still typing
             }
         }

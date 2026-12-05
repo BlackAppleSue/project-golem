@@ -151,6 +151,27 @@ describe('ResponseExtractor', () => {
         });
     });
 
+    test('ignores unrelated document-level aria-busy elements outside the response container', async () => {
+        setupMockDocument({
+            bubbles: [createMockBubble('Unformatted reply while sidebar busy')],
+            stopVisible: false,
+            streaming: true,
+        });
+
+        const start = Date.now();
+        const res = await ResponseExtractor.waitForResponse(
+            mockPage, '.markdown', '[[BEGIN:abcd]]', '[[END:abcd]]', { text: '', count: 0 },
+            { pollInterval: 10, stableIdle: 2, stableComplete: 4, stableThinking: 25, timeout: 500 }
+        );
+        const elapsed = Date.now() - start;
+
+        expect(res).toEqual({
+            status: 'FALLBACK_DIFF',
+            text: 'Unformatted reply while sidebar busy',
+        });
+        expect(elapsed < 200).toBe(true);
+    });
+
     test('remains backwards-compatible when baseline is passed as a plain string', async () => {
         setupMockDocument({
             bubbles: [createMockBubble('Plain untagged answer')],

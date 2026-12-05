@@ -33,7 +33,7 @@ class ResponseExtractor {
                     let stableCount = 0;
                     let lastCheckText = "";
 
-                    const isGenerating = () => {
+                    const isGenerating = (responseContainer) => {
                         const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
                         const hasVisibleStop = buttons.some((b) => {
                             if (b.offsetHeight <= 0) return false;
@@ -49,8 +49,16 @@ class ResponseExtractor {
                         });
                         if (hasVisibleStop) return true;
 
-                        const streaming = document.querySelector('.generating, .is-generating, [aria-busy="true"]');
-                        return Boolean(streaming);
+                        if (responseContainer) {
+                            const attrBusy = typeof responseContainer.getAttribute === 'function' &&
+                                responseContainer.getAttribute('aria-busy') === 'true';
+                            if (attrBusy) return true;
+                            if (typeof responseContainer.querySelector === 'function') {
+                                const streaming = responseContainer.querySelector('.generating, .is-generating, [aria-busy="true"]');
+                                if (streaming) return true;
+                            }
+                        }
+                        return false;
                     };
 
                     const checkPlatformError = () => {
@@ -113,7 +121,7 @@ class ResponseExtractor {
                         }
                         lastCheckText = rawText;
 
-                        const generating = isGenerating();
+                        const generating = isGenerating(container);
                         const hasNewBubble = _oldCount >= 0 && bubbles.length > _oldCount;
                         const hasTextChanged = rawText !== _oldText.trim();
                         const isSystemEcho = rawText.includes('SYSTEM: Please WRAP') ||

@@ -98,7 +98,14 @@ ${selectedPrompt}
 9. WORKSPACE: If you cannot access Google Workspace (@Google Drive/Keep/etc.), explicitly tell the user to enable the extension.
 ${observerPrompt}
 [USER INPUT / SYSTEM MESSAGE]
-${text}`;
+${text}
+
+[OUTPUT FORMAT - REQUIRED]
+Respond using this exact envelope (do not omit ${TAG_START} or ${TAG_END}):
+${TAG_START}
+[GOLEM_REPLY]
+(your reply here)
+${TAG_END}`;
     }
 
     // --- [效能優化] 靜態快取變數 ---

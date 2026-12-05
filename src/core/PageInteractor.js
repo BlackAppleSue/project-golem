@@ -258,8 +258,10 @@ class PageInteractor {
         if (btn && btn.offsetHeight > 0) btn.click();
         }, sendSelector);
 
-        // 3. 自動置底 (最小化干擾)
-        await this._moveWindowToBottom();
+        // 3. 自動置底 (最小化干擾) — 設定 PUPPETEER_HIDE_WINDOW=false 可保留可見視窗
+        if (process.env.PUPPETEER_HIDE_WINDOW !== 'false') {
+            await this._moveWindowToBottom();
+        }
 
         await new Promise(r => setTimeout(r, 200));
     }

@@ -195,7 +195,7 @@ describe('ChatLogManager', () => {
             expect(fs.writeFileSync).toHaveBeenCalled();
             const writeArgs = JSON.parse(fs.writeFileSync.mock.calls[0][1]);
             expect(writeArgs[0].content).toBe('Mocked summary text');
-            expect(fs.unlinkSync).toHaveBeenCalledWith('/tmp/1.log');
+            expect(fs.unlinkSync).toHaveBeenCalledWith(path.join('/tmp', '1.log'));
         });
 
         test('readRecentHourly gathers logs correctly', () => {

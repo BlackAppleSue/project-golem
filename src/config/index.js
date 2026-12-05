@@ -12,7 +12,7 @@ const cleanEnv = (str, allowSpaces = false) => {
 
 const isPlaceholder = (str) => {
     if (!str) return true;
-    return /你的|這裡|YOUR_|TOKEN/i.test(str) || str.length < 10;
+    return /你的|這裡|YOUR_|PLACEHOLDER|_HERE$|^(?:BOT_|API_|TG_|DC_|TELEGRAM_|DISCORD_)?TOKEN$/i.test(str) || str.length < 10;
 };
 
 const CONFIG = {
